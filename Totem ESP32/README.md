@@ -1,35 +1,43 @@
 # MDI 360 · Emissor de senhas ESP32-S3
 
-Sketch Arduino independente, preparado para ESP32-S3-N16R8. Não modifica o servidor nem o aplicativo Android. Mantém simultaneamente Wi-Fi cliente (STA) e ponto de acesso (AP); configuração local em `http://192.168.4.1`. SSID do AP: `MDI360-ESP`; senha inicial: `mdi360setup`. Rede Wi-Fi e GPIO são guardados na NVS; o token de emissor nunca aparece na página.
+Firmware Arduino independente para ESP32-S3-N16R8. Este diretório não altera o servidor MDI 360 nem o aplicativo Android. O ESP mantém Wi-Fi cliente e ponto de acesso simultâneos; configuração local em `http://192.168.4.1` (AP `MDI360-ESP`, senha inicial `mdi360setup`).
 
-## Abrir e gravar pela Arduino IDE
+## Preparar e gravar
 
-1. Abra `Arduino/TotemESP32/TotemESP32.ino`.
-2. No Gerenciador de Bibliotecas, instale **ArduinoJson 7**.
-3. Em Ferramentas, selecione **ESP32S3 Dev Module**, Flash Size **16MB**, PSRAM **OPI PSRAM**, Partition Scheme **Huge APP**, USB CDC On Boot **Enabled**.
-4. Selecione a porta COM do ESP (neste computador foi detectada como COM4) e clique em **Upload**. Se a porta estiver ocupada, feche o Monitor Serial/Plotter e tente de novo.
-5. Após gravar, conecte o computador ao AP `MDI360-ESP` (senha inicial `mdi360setup`) e acesse `http://192.168.4.1`.
-6. Informe a rede Wi-Fi do estabelecimento e salve. O código de pareamento aparecerá na página depois que o ESP conectar ao servidor.
-7. No Studio, vincule o código ao emissor/fila. Os botões só emitem depois de o status aparecer como vinculado.
+1. Abra `Arduino/TotemESP32/TotemESP32.ino` na Arduino IDE.
+2. Instale **ArduinoJson 7** pelo Gerenciador de Bibliotecas.
+3. Selecione a placa **ESP32S3 Dev Module**, Flash **16MB**, PSRAM **OPI PSRAM**, partições **Huge APP** e **USB CDC On Boot: Enabled**.
+4. Escolha a porta COM do ESP e grave. Se a porta estiver ocupada, feche o Monitor Serial antes de gravar.
+5. Conecte o computador/celular ao AP, abra `http://192.168.4.1`, configure o Wi-Fi local e salve.
+6. O código do emissor já vinculado é preservado na NVS. Um código novo é gerado apenas se não houver identidade salva. Vincule-o à fila em Senhas e atendimento no Studio.
 
-GPIO padrão: 4 (normal), 5 (preferencial), 6 (chamar). Botões devem ligar o GPIO ao GND; as entradas usam `INPUT_PULLUP` e debounce por borda. Confirme o pinout do seu módulo/placa antes de conectar fios. A validação da página bloqueia GPIOs comuns de USB, boot e memória, mas não substitui a conferência elétrica do hardware.
+## Configurações incluídas
 
-## Limitação de chamadas no servidor atual
+- Dez entradas físicas configuráveis: GPIO, ação e, para chamada, operador/guichê obtido do servidor. O firmware espelha as ações locais do Android: emitir normal/preferencial, chamar próxima, repetir chamada, atualizar estado, reconectar impressora, teste de impressão, reimprimir pareamento, abrir configurações e limpar cache (no ESP, informa que não há cache de mídia).
+- Impressão: tamanho do texto da senha (1–8), margem esquerda (dots), avanço de papel até o corte e cabeçalho. O rodapé configurado na fila vem do servidor junto ao spool.
+- A impressão da senha é registrada no spool; chamadas feitas sem impressora conectada não são impressas retroativamente quando ela for conectada. Identificadores impressos e cursor são persistidos para evitar duplicatas após reinicialização.
+- Chamadas usam a identidade separada de terminal chamador do MDI. Gere o segundo código na interface, vincule-o em Terminais no Studio e habilite o modo “Chamar senhas”. Cada botão de chamada exige operador/guichê associado.
 
-O endpoint `/api/public/queue/call` atualmente autentica um token de terminal Android com modo `caller`, e não aceita o token gerado para emissores web. O firmware mantém o GPIO e reporta explicitamente que a ação não é suportada; não simula sucesso nem faz chamadas duplicadas. Para habilitar chamada de senha neste ESP será necessária uma alteração aditiva no MDI360 que autorize o token de emissor e vincule o operador/guichê. Nenhum código do servidor foi alterado nesta entrega.
+## Impressora USB / ESC-POS
 
-## Segurança e operação
+O ESP32-S3 funciona como USB Host OTG para impressoras ESC/POS USB que exponham endpoint bulk OUT. O firmware procura interfaces de classe Printer e também dispositivos Epson compatíveis. Ele envia texto CP1252, comando de corte e o formato de comprovante usado pelo Android; a página local oferece teste e reimpressão do código de pareamento. Um código recém-gerado pode ser impresso automaticamente uma vez enquanto ainda válido.
 
-- O endpoint de registro devolve um bearer token permanente, guardado na NVS. Trate acesso físico/serial como acesso privilegiado e não compartilhe logs com tokens.
-- O AP usa a senha provisória conhecida `mdi360setup`; troque-a no código antes de instalação em cliente e não exponha o AP em ambiente público.
-- HTTPS valida o certificado usando a raiz GTS Root R4, que é a autoridade observada no certificado atual de `mdi.360bh.com.br`. Se a cadeia TLS do domínio mudar, atualize a CA no sketch e teste antes de usar.
-- Não há impressão neste protótipo; a emissão usa `printEligible=false`.
-- Esta versão usa o AP para configuração; BLE não é necessário para o fluxo inicial.
-- Nunca reutilize um ESP clonado com token copiado; cada unidade registra sua própria identidade.
+**A ligação física depende da placa/carrier, não apenas do módulo ESP32-S3.** A porta OTG precisa estar roteada para USB Host e fornecer VBUS de 5 V com corrente suficiente para a impressora. Muitos carriers precisam de fonte/controle VBUS externo; não alimente impressora térmica pelo pino 5 V do ESP sem confirmar a especificação elétrica. Use fonte adequada para a impressora, terra comum e cabo OTG correto. Não conecte impressora e computador à mesma porta USB simultaneamente.
 
-## Contrato conferido no MDI360
+Antes de validar corte e caracteres, confirme fabricante/modelo da impressora, largura do papel (58 ou 80 mm), comando de corte suportado e modelo/foto da placa carrier. A implementação atual usa papel de 80 mm (576 dots), como o preset Android. Suporte a impressora não ESC/POS, USB CDC/serial ou outro protocolo não é presumido.
 
-- `POST /api/public/emitter/register` → `{ emitterToken, pairingCode, expiresAt }` (retry Bearer preserva identidade/código vigente).
-- `GET /api/public/emitter/status` com `Authorization: Bearer ...` → `waiting`, `linked`, `suspended`, `EMITTER_UNKNOWN` ou `EMITTER_EXPIRED`.
-- `POST /api/public/queue/issue` → body `{ kind: "normal"|"priority", printEligible: false }`; aceita o token do emissor vinculado.
-- `POST /api/public/queue/call` foi inspecionado e não aceita token de emissor; ver limitação acima.
+## GPIO e segurança
+
+Padrão: GPIO 4 (normal), 5 (preferencial), 6 (chamar). Botões ligam GPIO ao GND, com `INPUT_PULLUP` e debounce. Confira o pinout da sua placa antes da fiação; GPIOs de USB, boot e barramento flash/PSRAM são bloqueados na interface, mas isso não substitui a documentação do carrier.
+
+O AP local usa senha inicial conhecida: troque-a no código antes de instalar em cliente. O token permanente fica na NVS e nunca é exibido na interface ou no log serial. Não clone tokens entre aparelhos. HTTPS valida a cadeia com a raiz GTS Root R4 observada para `mdi.360bh.com.br`; revise a CA se o servidor trocar de cadeia.
+
+## Contratos usados (servidor sem alterações)
+
+- `POST /api/public/emitter/register` e `GET /api/public/emitter/status` para identidade/código do emissor.
+- `POST /api/public/queue/issue` para emissão e `GET /api/public/queue/print-spool` para impressão de chamadas elegíveis.
+- `POST /api/public/player/register`, `POST /api/public/player/status`, `GET /api/public/queue/operators` e `POST /api/public/queue/call` para o modo chamador, usando uma identidade de terminal separada.
+
+## Verificação e limites desta entrega
+
+O sketch deve compilar para ESP32-S3-N16R8 e a lógica ESC/POS é comparada ao construtor Android em modo somente leitura. Isso não comprova enumeração USB, alimentação VBUS, impressão ou corte no hardware: a placa e a impressora ainda precisam ser testadas fisicamente juntas. Se houver mais de um setor de emissão ativo na fila, o endpoint atual pode exigir um `sectorId`; nesse cenário a emissão precisa ser testada com a configuração de fila correspondente.
