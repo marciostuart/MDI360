@@ -6,8 +6,12 @@ export type Branding = {
   organizationName: string;
   splashText: string | null;
   brandColor: string | null;
+  website: string | null;
+  phone: string | null;
   logoUrl: string | null;
+  iconUrl: string | null;
   hasLogo: boolean;
+  hasIcon: boolean;
   activationStyle: ActivationBrandStyle;
 };
 
@@ -30,22 +34,22 @@ export const getBranding = createServerFn({ method: "GET" }).handler(
     const org = rows[0];
     if (!org) return null;
 
-    let logoUrl: string | null = null;
-    if (org.brandLogoKey) {
-      try {
-        const { createDownloadUrl } = await import("@/lib/storage.server");
-        logoUrl = await createDownloadUrl(org.brandLogoKey, 3600);
-      } catch {
-        logoUrl = null;
-      }
-    }
+    const { createDownloadUrl } = await import("@/lib/storage.server");
+    const [logoUrl, iconUrl] = await Promise.all([
+      org.brandLogoKey ? createDownloadUrl(org.brandLogoKey, 3600).catch(() => null) : Promise.resolve(null),
+      org.brandIconKey ? createDownloadUrl(org.brandIconKey, 3600).catch(() => null) : Promise.resolve(null),
+    ]);
 
     return {
       organizationName: org.name,
       splashText: org.brandSplashText,
       brandColor: org.brandColor,
+      website: org.brandWebsite,
+      phone: org.brandPhone,
       logoUrl,
+      iconUrl,
       hasLogo: Boolean(org.brandLogoKey),
+      hasIcon: Boolean(org.brandIconKey),
       activationStyle: normalizeActivationBranding(org.brandActivationStyle),
     };
   },
@@ -56,6 +60,8 @@ export const updateBranding = createServerFn({ method: "POST" })
     z
       .object({
         splashText: z.string().trim().max(80).nullable(),
+        website: z.string().trim().max(200).nullable(),
+        phone: z.string().trim().max(100).nullable(),
         brandColor: z
           .string()
           .trim()
@@ -75,6 +81,8 @@ export const updateBranding = createServerFn({ method: "POST" })
       .update(schema.organizations)
       .set({
         brandSplashText: data.splashText && data.splashText.length > 0 ? data.splashText : null,
+        brandWebsite: data.website && data.website.length > 0 ? data.website : null,
+        brandPhone: data.phone && data.phone.length > 0 ? data.phone : null,
         brandColor: data.brandColor,
         brandActivationStyle: normalizeActivationBranding(data.activationStyle),
       })
@@ -85,6 +93,23 @@ export const updateBranding = createServerFn({ method: "POST" })
 
     return { ok: true };
   });
+
+export const removeBrandIcon = createServerFn({ method: "POST" }).handler(async () => {
+  const { getDb, schema } = await import("@/lib/db/index.server");
+  const { requireUser } = await import("@/lib/auth/session.server");
+  const { eq } = await import("drizzle-orm");
+  const user = await requireUser();
+
+  await getDb()
+    .update(schema.organizations)
+    .set({ brandIconKey: null })
+    .where(eq(schema.organizations.id, user.organizationId));
+
+  const { notifyOrganization } = await import("@/lib/player/realtime.server");
+  notifyOrganization(user.organizationId);
+
+  return { ok: true };
+});
 
 export const removeBrandLogo = createServerFn({ method: "POST" }).handler(async () => {
   const { getDb, schema } = await import("@/lib/db/index.server");

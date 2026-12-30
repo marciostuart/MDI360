@@ -20,6 +20,11 @@ export const Route = createFileRoute("/api/branding/logo")({
         }
 
         const form = await request.formData();
+        const kindValue = form.get("kind");
+        if (kindValue !== null && kindValue !== "logo" && kindValue !== "icon") {
+          return Response.json({ error: "Tipo de imagem inválido." }, { status: 400 });
+        }
+        const kind = kindValue === "icon" ? "icon" : "logo";
         const file = form.get("file");
         if (!(file instanceof File)) {
           return Response.json({ error: "Envio inválido." }, { status: 400 });
@@ -39,7 +44,7 @@ export const Route = createFileRoute("/api/branding/logo")({
               : file.type === "image/webp"
                 ? "webp"
                 : "svg";
-        const key = `branding/${user.organizationId}/logo-${Date.now()}.${extension}`;
+        const key = `branding/${user.organizationId}/${kind}-${Date.now()}.${extension}`;
 
         try {
           const { putObject } = await import("@/lib/storage.server");
@@ -53,7 +58,7 @@ export const Route = createFileRoute("/api/branding/logo")({
         const { eq } = await import("drizzle-orm");
         await getDb()
           .update(schema.organizations)
-          .set({ brandLogoKey: key })
+          .set(kind === "icon" ? { brandIconKey: key } : { brandLogoKey: key })
           .where(eq(schema.organizations.id, user.organizationId));
 
         return Response.json({ ok: true });

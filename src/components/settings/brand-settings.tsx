@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getBranding, removeBrandLogo, updateBranding } from "@/lib/settings/branding.functions";
+import { getBranding, removeBrandIcon, removeBrandLogo, updateBranding } from "@/lib/settings/branding.functions";
 import { DEFAULT_ACTIVATION_BRANDING, type ActivationBrandStyle, type PlayerStateStyle } from "@/lib/settings/activation-branding";
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -42,9 +42,13 @@ export function BrandSettings() {
   const brandingFn = useServerFn(getBranding);
   const updateFn = useServerFn(updateBranding);
   const removeLogoFn = useServerFn(removeBrandLogo);
+  const removeIconFn = useServerFn(removeBrandIcon);
   const fileRef = useRef<HTMLInputElement>(null);
+  const iconFileRef = useRef<HTMLInputElement>(null);
 
   const [splashText, setSplashText] = useState("");
+  const [website, setWebsite] = useState("");
+  const [phone, setPhone] = useState("");
   const [brandColor, setBrandColor] = useState("#2563eb");
   const [activationStyle, setActivationStyle] = useState<ActivationBrandStyle>(DEFAULT_ACTIVATION_BRANDING);
   const [uploading, setUploading] = useState(false);
@@ -54,6 +58,8 @@ export function BrandSettings() {
   useEffect(() => {
     if (!branding.data) return;
     setSplashText(branding.data.splashText ?? "");
+    setWebsite(branding.data.website ?? "");
+    setPhone(branding.data.phone ?? "");
     setBrandColor(branding.data.brandColor ?? "#2563eb");
     setActivationStyle(branding.data.activationStyle ?? DEFAULT_ACTIVATION_BRANDING);
   }, [branding.data]);
@@ -73,6 +79,8 @@ export function BrandSettings() {
       updateFn({
         data: {
           splashText: splashText.trim() ? splashText.trim() : null,
+          website: website.trim() ? website.trim() : null,
+          phone: phone.trim() ? phone.trim() : null,
           brandColor: brandColor || null,
           activationStyle,
         },
@@ -92,22 +100,32 @@ export function BrandSettings() {
     },
     onError: () => toast.error("Não foi possível remover a logo."),
   });
+  const removeIconMutation = useMutation({
+    mutationFn: () => removeIconFn({}),
+    onSuccess: async () => {
+      toast.success("Ícone removido.");
+      await refresh();
+    },
+    onError: () => toast.error("Não foi possível remover o ícone."),
+  });
 
-  const uploadLogo = async (file: File) => {
+  const uploadBrandImage = async (file: File, kind: "logo" | "icon") => {
     setUploading(true);
     try {
       const form = new FormData();
       form.append("file", file);
+      form.append("kind", kind);
       const response = await fetch("/api/branding/logo", { method: "POST", body: form });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? "upload");
-      toast.success("Logo enviada.");
+      toast.success(kind === "logo" ? "Logo enviada." : "Ícone enviado.");
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Falha no envio da logo.");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
+      if (iconFileRef.current) iconFileRef.current.value = "";
     }
   };
 
@@ -116,8 +134,8 @@ export function BrandSettings() {
       <header className="space-y-1">
         <h1 className="font-display text-2xl font-semibold tracking-tight">Configurações</h1>
         <p className="text-sm text-muted-foreground">
-          Personalize a marca exibida nas TVs. O mesmo aplicativo atende todas as telas — logo,
-          texto e cor são aplicados automaticamente em cada aparelho vinculado à sua conta.
+          Personalize logo, símbolo, site, telefone, texto e cores. O mesmo aplicativo aplica a identidade
+          automaticamente em cada aparelho vinculado à sua conta.
         </p>
       </header>
 
@@ -140,7 +158,7 @@ export function BrandSettings() {
                   className="hidden"
                   onChange={(event) => {
                     const file = event.target.files?.[0];
-                    if (file) void uploadLogo(file);
+                    if (file) void uploadBrandImage(file, "logo");
                   }}
                 />
                 <Button
@@ -167,6 +185,43 @@ export function BrandSettings() {
                   </Button>
                 ) : null}
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Símbolo da tela de carregamento (PNG, JPG, WEBP ou SVG, até 1 MB)</Label>
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={iconFileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadBrandImage(file, "icon");
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  onClick={() => iconFileRef.current?.click()}
+                  disabled={uploading}
+                >
+                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImageUp className="size-4" />}
+                  Enviar símbolo
+                </Button>
+                {branding.data?.hasIcon ? (
+                  <Button
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    onClick={() => removeIconMutation.mutate()}
+                    disabled={removeIconMutation.isPending}
+                  >
+                    <Trash2 className="size-4" />
+                    Remover
+                  </Button>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                O símbolo aparece no carregamento do app. O ícone da home do Android é definido pelo APK.
+              </p>
             </div>
 
             <div className="space-y-4 rounded-lg border border-border p-4">
@@ -240,6 +295,17 @@ export function BrandSettings() {
                 placeholder={branding.data?.organizationName ?? "Ex.: Rede Bom Preço"}
                 onChange={(event) => setSplashText(event.target.value)}
               />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="brand-website">Site</Label>
+                <Input id="brand-website" value={website} maxLength={200} placeholder="www.parceiro.com.br" onChange={(event) => setWebsite(event.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="brand-phone">Telefone</Label>
+                <Input id="brand-phone" value={phone} maxLength={100} placeholder="(31) 98021-3332" onChange={(event) => setPhone(event.target.value)} />
+              </div>
             </div>
 
             <div className="space-y-2">

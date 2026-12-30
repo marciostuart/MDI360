@@ -169,10 +169,13 @@ export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
-  /** Whitelabel: storage key of the logo shown on the TV splash. */
+  /** Whitelabel: storage keys for the horizontal splash logo and square app symbol. */
   brandLogoKey: text("brand_logo_key"),
-  /** Whitelabel: text shown under the logo while the app boots. */
+  brandIconKey: text("brand_icon_key"),
+  /** Whitelabel: contact details and text shown under the splash logo. */
   brandSplashText: text("brand_splash_text"),
+  brandWebsite: text("brand_website"),
+  brandPhone: text("brand_phone"),
   /** Whitelabel: accent colour (hex) used on the splash/activation screen. */
   brandColor: text("brand_color"),
   /** Whitelabel: responsive layout and background for the activation screen. */

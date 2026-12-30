@@ -109,6 +109,11 @@ export const Route = createFileRoute("/api/public/player/sync")({
           splashText: string | null;
           color: string | null;
           logoUrl: string | null;
+          iconUrl: string | null;
+          website: string | null;
+          phone: string | null;
+          backgroundColor: string;
+          contactColor: string | null;
           activationStyle: ReturnType<typeof normalizeActivationBranding>;
         } | null = null;
         let suspended = false;
@@ -119,6 +124,9 @@ export const Route = createFileRoute("/api/public/player/sync")({
               splashText: schema.organizations.brandSplashText,
               color: schema.organizations.brandColor,
               logoKey: schema.organizations.brandLogoKey,
+              iconKey: schema.organizations.brandIconKey,
+              website: schema.organizations.brandWebsite,
+              phone: schema.organizations.brandPhone,
               activationStyle: schema.organizations.brandActivationStyle,
               billingEnabled: schema.organizations.billingEnabled,
               subscriptionStatus: schema.organizations.subscriptionStatus,
@@ -129,21 +137,23 @@ export const Route = createFileRoute("/api/public/player/sync")({
           const org = orgRows[0];
           if (org) {
             suspended = org.billingEnabled && org.subscriptionStatus === "suspended";
-            let logoUrl: string | null = null;
-            if (org.logoKey) {
-              try {
-                const { createDownloadUrl } = await import("@/lib/storage.server");
-                logoUrl = await createDownloadUrl(org.logoKey, 7200);
-              } catch {
-                logoUrl = null;
-              }
-            }
+            const { createDownloadUrl } = await import("@/lib/storage.server");
+            const [logoUrl, iconUrl] = await Promise.all([
+              org.logoKey ? createDownloadUrl(org.logoKey, 7200).catch(() => null) : Promise.resolve(null),
+              org.iconKey ? createDownloadUrl(org.iconKey, 7200).catch(() => null) : Promise.resolve(null),
+            ]);
+            const activationStyle = normalizeActivationBranding(org.activationStyle);
             branding = {
               name: org.name,
               splashText: org.splashText,
               color: org.color,
+              website: org.website,
+              phone: org.phone,
+              backgroundColor: activationStyle.loading.backgroundColor,
+              contactColor: org.color,
               logoUrl,
-              activationStyle: normalizeActivationBranding(org.activationStyle),
+              iconUrl,
+              activationStyle,
             };
           }
         }
