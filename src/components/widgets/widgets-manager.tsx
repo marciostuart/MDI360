@@ -99,7 +99,6 @@ export function WidgetsManager() {
               <Trash2 className="size-4" />
             </Button>
           </div>
-}
         </div>
       </div>
     );
@@ -111,8 +110,7 @@ export function WidgetsManager() {
         <Badge variant="outline">Personalização da empresa</Badge>
         <h1 className="text-3xl font-semibold">Widgets</h1>
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-          Configure primeiro os recursos disponíveis, depois seus widgets próprios e, quando
-          precisar, crie um novo widget.
+          Os widgets e suas configurações pertencem a esta empresa. Crie, edite ou remova os seus.
         </p>
       </div>
 
