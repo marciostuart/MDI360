@@ -358,6 +358,7 @@ export const replaceDevice = createServerFn({ method: "POST" })
         canvasPreset: old.canvasPreset,
         defaultPlaylistId: old.defaultPlaylistId,
         audioEnabled: old.audioEnabled,
+        ambientAudioConfig: old.ambientAudioConfig,
         transitionEffect: old.transitionEffect,
         enabledModes: next.appVersion?.toLowerCase().startsWith("android")
           ? old.enabledModes
