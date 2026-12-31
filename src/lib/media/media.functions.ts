@@ -448,7 +448,6 @@ export const deleteMediaAsset = createServerFn({ method: "POST" })
     const rows = await db
       .select({
         storageKey: schema.mediaAssets.storageKey,
-        widgetType: schema.mediaAssets.widgetType,
         widgetConfig: schema.mediaAssets.widgetConfig,
       })
       .from(schema.mediaAssets)
@@ -462,11 +461,6 @@ export const deleteMediaAsset = createServerFn({ method: "POST" })
 
     const row = rows[0];
     if (!row) return { ok: true };
-    const { isPlatformWidgetType } = await import("@/lib/widgets/platform-widgets.server");
-    if (isPlatformWidgetType(row.widgetType)) {
-      throw new Error("Este widget é administrado pela Torre de Controle.");
-    }
-
     await db
       .delete(schema.mediaAssets)
       .where(
