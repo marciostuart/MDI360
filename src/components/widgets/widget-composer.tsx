@@ -142,13 +142,9 @@ export function WidgetComposer({
   const [cep, setCep] = useState("");
   const [cepLoading, setCepLoading] = useState(false);
   const [lotteryTemplateGameId, setLotteryTemplateGameId] = useState<LotteryGameId>("megasena");
-  const availableTypes = WIDGET_CATALOG.filter((entry) => {
-    if (allowedTypes && !allowedTypes.includes(entry.type)) return false;
-    if (entry.type === "currency" || entry.type === "news" || entry.type === "lottery") {
-      return widgetTemplates?.activeTypes?.includes(entry.type) ?? true;
-    }
-    return true;
-  });
+  const availableTypes = WIDGET_CATALOG.filter(
+    (entry) => !allowedTypes || allowedTypes.includes(entry.type),
+  );
 
   /** Consulta o CEP e guarda a cidade mais próxima encontrada no provedor. */
   async function lookupCep() {
