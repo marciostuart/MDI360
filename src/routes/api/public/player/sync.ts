@@ -211,6 +211,8 @@ export const Route = createFileRoute("/api/public/player/sync")({
               screenHeight: device.screenHeight,
             },
             playlist: playbackPlan.playlist,
+            // Independent from the visual cache and playback plan.
+            audioChannel: device.ambientAudioConfig,
             preparationPending: playbackPlan.preparationPending,
             offlineSchedule: {
               fallbackPlaylist: playbackPlan.fallbackPlaylist,

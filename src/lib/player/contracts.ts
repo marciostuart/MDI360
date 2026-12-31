@@ -87,6 +87,14 @@ export type WidgetLifecycleEvent = {
   at: string;
 };
 
+export type PlayerAudioChannel = {
+  enabled: boolean;
+  mode: "stream" | "playlist";
+  url: string;
+  items: Array<{ url: string; name?: string; mimeType?: string }>;
+  volume: number;
+};
+
 export type PlayerManifest = ManifestRevision & {
   device: {
     id: string;
@@ -100,4 +108,5 @@ export type PlayerManifest = ManifestRevision & {
   playlist: PlayerPlaylist;
   mediaInventory: MediaInventoryEntry[];
   preparationPending: boolean;
+  audioChannel?: PlayerAudioChannel;
 };

@@ -322,6 +322,14 @@ export const locations = pgTable(
   (t) => [index("locations_org_idx").on(t.organizationId)],
 );
 
+export type AmbientAudioConfig = {
+  enabled: boolean;
+  mode: "stream" | "playlist";
+  url: string;
+  items: Array<{ url: string; name?: string; mimeType?: string }>;
+  volume: number;
+};
+
 export const devices = pgTable(
   "devices",
   {
@@ -352,6 +360,11 @@ export const devices = pgTable(
      * silently, even if the playlist item asks for sound.
      */
     audioEnabled: boolean("audio_enabled").notNull().default(true),
+    /** Optional radio or server-defined ambient audio playlist. */
+    ambientAudioConfig: jsonb("ambient_audio_config")
+      .$type<AmbientAudioConfig>()
+      .notNull()
+      .default(sql`'{"enabled":false,"mode":"stream","url":"","items":[],"volume":0.35}'::jsonb`),
     /**
      * Transition played between playlist items on this screen.
      * "none" = corte seco, "fade" = crossfade suave (padrÃ£o).

@@ -43,10 +43,23 @@ import type { ScheduleRuleType } from "@/lib/schedules/rules";
 
 type OperatingWindow = { weekdays: number[]; startMinute: number; endMinute: number };
 type DeviceMode = "display" | "issuer" | "caller";
+type AmbientAudioMode = "stream" | "playlist";
+type AmbientAudioChannel = {
+  enabled: boolean;
+  mode: AmbientAudioMode;
+  url: string;
+  items: Array<{ url: string; name?: string; mimeType?: string }>;
+  volume: number;
+};
 type DeviceForm = {
   name: string;
   defaultPlaylistId: string;
   audioEnabled: boolean;
+  ambientAudioEnabled: boolean;
+  ambientAudioMode: AmbientAudioMode;
+  ambientAudioUrl: string;
+  ambientAudioItems: string;
+  ambientAudioVolume: number;
   transitionEffect: "none" | "fade";
   enabledModes: DeviceMode[];
   operatingHours: OperatingWindow[];
@@ -139,6 +152,11 @@ export function DeviceHub({ deviceId }: { deviceId: string }) {
       name: d.name,
       defaultPlaylistId: d.defaultPlaylistId ?? "",
       audioEnabled: d.audioEnabled,
+      ambientAudioEnabled: d.ambientAudioConfig?.enabled ?? false,
+      ambientAudioMode: d.ambientAudioConfig?.mode ?? "stream",
+      ambientAudioUrl: d.ambientAudioConfig?.url ?? "",
+      ambientAudioItems: (d.ambientAudioConfig?.items ?? []).map((item) => item.url).join("\n"),
+      ambientAudioVolume: Math.round((d.ambientAudioConfig?.volume ?? 0.35) * 100),
       transitionEffect: d.transitionEffect === "none" ? "none" : "fade",
       enabledModes: d.enabledModes.filter(
         (mode): mode is DeviceMode => mode === "display" || mode === "issuer" || mode === "caller",
@@ -156,7 +174,22 @@ export function DeviceHub({ deviceId }: { deviceId: string }) {
     mutationFn: () => {
       if (!form) throw new Error("Aguarde o carregamento do terminal.");
       return updateFn({
-        data: { ...form, deviceId, defaultPlaylistId: form.defaultPlaylistId || null },
+        data: {
+          ...form,
+          deviceId,
+          defaultPlaylistId: form.defaultPlaylistId || null,
+          ambientAudioConfig: {
+            enabled: form.ambientAudioEnabled,
+            mode: form.ambientAudioMode,
+            url: form.ambientAudioUrl.trim(),
+            items: form.ambientAudioItems
+              .split(/\r?\n/)
+              .map((url) => url.trim())
+              .filter(Boolean)
+              .map((url) => ({ url })),
+            volume: form.ambientAudioVolume / 100,
+          },
+        },
       });
     },
     onSuccess: async () => {
@@ -408,6 +441,71 @@ export function DeviceHub({ deviceId }: { deviceId: string }) {
               <p className="text-sm text-muted-foreground md:col-span-2">
                 Essas opções afetam a reprodução de mídias neste terminal. A inicialização
                 automática e a prevenção de suspensão são controladas pelo aplicativo instalado.
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Canal de áudio ambiente</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-5 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <Toggle
+                  label="Ativar canal de áudio"
+                  checked={form.ambientAudioEnabled}
+                  onChange={(checked) => setForm({ ...form, ambientAudioEnabled: checked })}
+                />
+              </div>
+              <Field label="Fonte do áudio">
+                <select
+                  className="h-10 rounded-md border bg-background px-3"
+                  value={form.ambientAudioMode}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      ambientAudioMode: e.target.value === "playlist" ? "playlist" : "stream",
+                    })
+                  }
+                >
+                  <option value="stream">Rádio por URL</option>
+                  <option value="playlist">Playlist de URLs</option>
+                </select>
+              </Field>
+              {form.ambientAudioMode === "stream" ? (
+                <Field label="URL HTTPS da rádio">
+                  <Input
+                    type="url"
+                    placeholder="https://servidor/radio.m3u8"
+                    value={form.ambientAudioUrl}
+                    onChange={(e) => setForm({ ...form, ambientAudioUrl: e.target.value })}
+                  />
+                </Field>
+              ) : (
+                <Field label="URLs HTTPS, uma por linha">
+                  <textarea
+                    className="min-h-28 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    placeholder={"https://servidor/faixa-1.mp3\nhttps://servidor/faixa-2.mp3"}
+                    value={form.ambientAudioItems}
+                    onChange={(e) => setForm({ ...form, ambientAudioItems: e.target.value })}
+                  />
+                </Field>
+              )}
+              <Field label={`Volume do canal: ${form.ambientAudioVolume}%`}>
+                <input
+                  className="w-full accent-primary"
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={form.ambientAudioVolume}
+                  onChange={(e) =>
+                    setForm({ ...form, ambientAudioVolume: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <p className="text-sm text-muted-foreground md:col-span-2">
+                O canal toca em paralelo ao conteúdo visual. Enquanto ele estiver ativo, o áudio
+                dos vídeos fica silenciado; a opção “Áudio da reprodução” continua salva para
+                quando o canal ambiente for desativado.
               </p>
             </CardContent>
           </Card>
