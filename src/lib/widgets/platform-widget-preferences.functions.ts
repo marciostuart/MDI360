@@ -64,14 +64,6 @@ export const fetchPlatformWidgetAvailability = createServerFn({ method: "GET" })
     const { requireUser } = await import("@/lib/auth/session.server");
     await requireUser();
     const settings = await readPlatformWidgetSettings();
-    let canManageDefaults = false;
-    try {
-      const { requirePlatformAdmin } = await import("@/lib/admin/admin-auth.server");
-      await requirePlatformAdmin();
-      canManageDefaults = true;
-    } catch {
-      // Tenant users can read templates but cannot publish system-wide defaults.
-    }
     return {
       currencyPairs:
         settings.currency.config.type === "currency" ? settings.currency.config.pairs : [],
@@ -79,7 +71,6 @@ export const fetchPlatformWidgetAvailability = createServerFn({ method: "GET" })
       lotteryGameIds:
         settings.lottery.config.type === "lottery" ? settings.lottery.config.gameIds : [],
       activeTypes: PLATFORM_WIDGET_TYPES.filter((type) => settings[type].active),
-      canManageDefaults,
       defaultConfigs: {
         currency: settings.currency.config,
         news: settings.news.config,
@@ -220,45 +211,5 @@ export const savePlatformWidgetPreferences = createServerFn({ method: "POST" })
 
     const { notifyOrganization } = await import("@/lib/player/realtime.server");
     notifyOrganization(user.organizationId);
-    return { ok: true };
-  });
-/** Copies one tenant-owned lottery widget into the system template for future widgets. */
-export const saveLotteryWidgetTemplateFromAsset = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => z.object({ assetId: z.string().uuid() }).parse(input))
-  .handler(async ({ data }) => {
-    const { requirePlatformAdmin } = await import("@/lib/admin/admin-auth.server");
-    await requirePlatformAdmin();
-    const { requireUser } = await import("@/lib/auth/session.server");
-    const { getDb, schema } = await import("@/lib/db/index.server");
-    const { and, eq } = await import("drizzle-orm");
-    const user = await requireUser();
-    const [asset] = await getDb()
-      .select({ widgetConfig: schema.mediaAssets.widgetConfig })
-      .from(schema.mediaAssets)
-      .where(
-        and(
-          eq(schema.mediaAssets.id, data.assetId),
-          eq(schema.mediaAssets.organizationId, user.organizationId),
-          eq(schema.mediaAssets.kind, "widget"),
-        ),
-      )
-      .limit(1);
-    const parsed = widgetConfigSchema.safeParse(asset?.widgetConfig);
-    if (!parsed.success || parsed.data.type !== "lottery") {
-      throw new Error("Widget de loterias não encontrado nesta empresa.");
-    }
-
-    const current = await readPlatformWidgetSettings();
-    const next = {
-      ...current,
-      lottery: { ...current.lottery, config: parsed.data },
-    };
-    await getDb()
-      .insert(schema.platformSettings)
-      .values({ key: PLATFORM_WIDGET_SETTINGS_KEY, value: next, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: schema.platformSettings.key,
-        set: { value: next, updatedAt: new Date() },
-      });
     return { ok: true };
   });
