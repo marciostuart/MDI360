@@ -1,6 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { normalizeActivationBranding } from "@/lib/settings/activation-branding";
 import { z } from "zod";
+
+import {
+  brandingVersionForOrganization,
+  publicBrandingForOrganization,
+  type PublicBrandingOrganization,
+  type PublicBranding,
+} from "@/lib/settings/public-branding.server";
 
 const bodySchema = z
   .object({
@@ -8,6 +14,7 @@ const bodySchema = z
     /** Epoch from the terminal; compared with the server clock for monitoring. */
     deviceClockMs: z.number().int().positive().optional(),
     playlistRevision: z.number().int().min(0).optional(),
+    brandingVersion: z.string().trim().max(64).optional(),
   })
   .partial();
 
@@ -75,8 +82,40 @@ export const Route = createFileRoute("/api/public/player/sync")({
         } catch {
           revision = 0;
         }
-        const etag = `W/"mdi-${device.id}-${revision}"`;
-        if (request.headers.get("if-none-match") === etag) {
+        const brandingRows = device.organizationId
+          ? await db
+              .select({
+                id: schema.organizations.id,
+                name: schema.organizations.name,
+                brandApplicationId: schema.organizations.brandApplicationId,
+                brandLogoKey: schema.organizations.brandLogoKey,
+                brandIconKey: schema.organizations.brandIconKey,
+                brandLoadingBackgroundKey: schema.organizations.brandLoadingBackgroundKey,
+                brandEmptyBackgroundKey: schema.organizations.brandEmptyBackgroundKey,
+                brandSplashText: schema.organizations.brandSplashText,
+                brandWebsite: schema.organizations.brandWebsite,
+                brandPhone: schema.organizations.brandPhone,
+                brandColor: schema.organizations.brandColor,
+                brandActivationStyle: schema.organizations.brandActivationStyle,
+                billingEnabled: schema.organizations.billingEnabled,
+                subscriptionStatus: schema.organizations.subscriptionStatus,
+              })
+              .from(schema.organizations)
+              .where(eq(schema.organizations.id, device.organizationId))
+              .limit(1)
+          : [];
+        const brandingOrg = brandingRows[0] ?? null;
+        const brandingVersion = brandingOrg
+          ? brandingVersionForOrganization(brandingOrg as PublicBrandingOrganization)
+          : "";
+        const brandingChanged = body.brandingVersion !== brandingVersion;
+        const etag = `W/"mdi-${device.id}-${revision}-${brandingVersion}"`;
+        // Older clients do not send brandingVersion; keep returning their full
+        // response until they upgrade. New clients can use the cached ETag.
+        if (
+          body.brandingVersion !== undefined &&
+          request.headers.get("if-none-match") === etag
+        ) {
           return new Response(null, {
             status: 304,
             headers: { etag, "cache-control": "no-store" },
@@ -103,60 +142,14 @@ export const Route = createFileRoute("/api/public/player/sync")({
         // Kept for players installed before the queue became a list.
         const queueCall = queueCalls.length > 0 ? queueCalls[queueCalls.length - 1] : null;
 
-        // Whitelabel branding of the organization that owns this screen.
-        let branding: {
-          name: string | null;
-          splashText: string | null;
-          color: string | null;
-          logoUrl: string | null;
-          iconUrl: string | null;
-          website: string | null;
-          phone: string | null;
-          backgroundColor: string;
-          contactColor: string | null;
-          activationStyle: ReturnType<typeof normalizeActivationBranding>;
-        } | null = null;
-        let suspended = false;
-        if (device.organizationId) {
-          const orgRows = await db
-            .select({
-              name: schema.organizations.name,
-              splashText: schema.organizations.brandSplashText,
-              color: schema.organizations.brandColor,
-              logoKey: schema.organizations.brandLogoKey,
-              iconKey: schema.organizations.brandIconKey,
-              website: schema.organizations.brandWebsite,
-              phone: schema.organizations.brandPhone,
-              activationStyle: schema.organizations.brandActivationStyle,
-              billingEnabled: schema.organizations.billingEnabled,
-              subscriptionStatus: schema.organizations.subscriptionStatus,
-            })
-            .from(schema.organizations)
-            .where(eq(schema.organizations.id, device.organizationId))
-            .limit(1);
-          const org = orgRows[0];
-          if (org) {
-            suspended = org.billingEnabled && org.subscriptionStatus === "suspended";
-            const { createDownloadUrl } = await import("@/lib/storage.server");
-            const [logoUrl, iconUrl] = await Promise.all([
-              org.logoKey ? createDownloadUrl(org.logoKey, 7200).catch(() => null) : Promise.resolve(null),
-              org.iconKey ? createDownloadUrl(org.iconKey, 7200).catch(() => null) : Promise.resolve(null),
-            ]);
-            const activationStyle = normalizeActivationBranding(org.activationStyle);
-            branding = {
-              name: org.name,
-              splashText: org.splashText,
-              color: org.color,
-              website: org.website,
-              phone: org.phone,
-              backgroundColor: activationStyle.loading.backgroundColor,
-              contactColor: org.color,
-              logoUrl,
-              iconUrl,
-              activationStyle,
-            };
-          }
-        }
+        const suspended = Boolean(
+          brandingOrg?.billingEnabled && brandingOrg.subscriptionStatus === "suspended",
+        );
+        const branding: PublicBranding | null | undefined = brandingChanged
+          ? brandingOrg
+            ? await publicBrandingForOrganization(brandingOrg as PublicBrandingOrganization)
+            : null
+          : undefined;
 
         const commands = await db
           .select({ id: schema.deviceCommands.id, kind: schema.deviceCommands.kind })
@@ -226,7 +219,8 @@ export const Route = createFileRoute("/api/public/player/sync")({
               timezone: playbackPlan.timezone,
               serverTime: playbackPlan.serverTime,
             },
-            branding,
+            ...(brandingChanged ? { branding } : {}),
+            brandingVersion,
             queueCall,
             queueCalls,
             queueCallTheme,

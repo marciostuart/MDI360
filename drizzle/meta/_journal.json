@@ -400,6 +400,13 @@
       "when": 1798666701000,
       "tag": "0056_remote_device_branding",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798674612624,
+      "tag": "0057_remote_branding_assets",
+      "breakpoints": true
     }
   ]
 }

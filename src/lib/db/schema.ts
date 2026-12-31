@@ -169,9 +169,13 @@ export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
-  /** Whitelabel: storage keys for the horizontal splash logo and square app symbol. */
+  /** Public Android package ID used to personalize the pending activation screen. */
+  brandApplicationId: text("brand_application_id"),
+  /** Whitelabel: storage keys for the logo, legacy symbol, and state screen backgrounds. */
   brandLogoKey: text("brand_logo_key"),
   brandIconKey: text("brand_icon_key"),
+  brandLoadingBackgroundKey: text("brand_loading_background_key"),
+  brandEmptyBackgroundKey: text("brand_empty_background_key"),
   /** Whitelabel: contact details and text shown under the splash logo. */
   brandSplashText: text("brand_splash_text"),
   brandWebsite: text("brand_website"),
@@ -208,7 +212,7 @@ export const organizations = pgTable("organizations", {
   /** Monotonic invalidation revision shared by every server replica. */
   playerRevision: bigint("player_revision", { mode: "number" }).notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("organizations_brand_application_id_unique").on(t.brandApplicationId)]);
 
 export const organizationNewsSources = pgTable(
   "organization_news_sources",

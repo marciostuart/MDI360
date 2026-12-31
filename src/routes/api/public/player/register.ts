@@ -18,9 +18,17 @@ export const Route = createFileRoute("/api/public/player/register")({
         }
 
         let appVersion: string | undefined;
+        let applicationId = "";
+        let clientBrandingVersion = "";
         try {
-          const body = (await request.json()) as { appVersion?: unknown };
+          const body = (await request.json()) as {
+            appVersion?: unknown;
+            applicationId?: unknown;
+            brandingVersion?: unknown;
+          };
           if (typeof body?.appVersion === "string") appVersion = body.appVersion.slice(0, 40);
+          if (typeof body?.applicationId === "string") applicationId = body.applicationId.trim().slice(0, 120);
+          if (typeof body?.brandingVersion === "string") clientBrandingVersion = body.brandingVersion.trim().slice(0, 64);
         } catch {
           appVersion = undefined;
         }
@@ -48,8 +56,17 @@ export const Route = createFileRoute("/api/public/player/register")({
               })
               .returning({ id: schema.devices.id });
 
+            const brand = await (
+              await import("@/lib/settings/public-branding.server")
+            ).publicBrandingForApplicationId(applicationId, clientBrandingVersion);
             return Response.json(
-              { deviceToken: token, activationCode, deviceId: inserted[0]!.id },
+              {
+                deviceToken: token,
+                activationCode,
+                deviceId: inserted[0]!.id,
+                brandingVersion: brand.brandingVersion,
+                ...(brand.branding !== undefined ? { branding: brand.branding } : {}),
+              },
               { headers: { "cache-control": "no-store" } },
             );
           } catch (error) {

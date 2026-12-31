@@ -42,9 +42,17 @@ export const Route = createFileRoute("/api/public/player/status")({
         // Studio — pairing and "Substituir tela" become immediate instead of
         // waiting for the next poll.
         let wait = false;
+        let applicationId = "";
+        let clientBrandingVersion = "";
         try {
-          const body = (await request.json()) as { wait?: unknown };
+          const body = (await request.json()) as {
+            wait?: unknown;
+            applicationId?: unknown;
+            brandingVersion?: unknown;
+          };
           wait = body?.wait === true;
+          if (typeof body?.applicationId === "string") applicationId = body.applicationId.trim().slice(0, 120);
+          if (typeof body?.brandingVersion === "string") clientBrandingVersion = body.brandingVersion.trim().slice(0, 64);
         } catch {
           wait = false;
         }
@@ -90,8 +98,16 @@ export const Route = createFileRoute("/api/public/player/status")({
           );
         }
 
+        const brand = await (
+          await import("@/lib/settings/public-branding.server")
+        ).publicBrandingForApplicationId(applicationId, clientBrandingVersion);
         return Response.json(
-          { state: "waiting", activationCode: device.pairingCode },
+          {
+            state: "waiting",
+            activationCode: device.pairingCode,
+            brandingVersion: brand.brandingVersion,
+            ...(brand.branding !== undefined ? { branding: brand.branding } : {}),
+          },
           { headers: { "cache-control": "no-store" } },
         );
       },

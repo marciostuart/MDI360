@@ -1,19 +1,26 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+
 import { normalizeActivationBranding, type ActivationBrandStyle } from "@/lib/settings/activation-branding";
+import { publicBrandingForOrganization } from "@/lib/settings/public-branding.server";
 
 export type Branding = {
   organizationName: string;
+  applicationId: string | null;
   splashText: string | null;
   brandColor: string | null;
   website: string | null;
   phone: string | null;
   logoUrl: string | null;
-  iconUrl: string | null;
+  loadingBackgroundUrl: string | null;
+  emptyBackgroundUrl: string | null;
   hasLogo: boolean;
-  hasIcon: boolean;
+  hasLoadingBackground: boolean;
+  hasEmptyBackground: boolean;
   activationStyle: ActivationBrandStyle;
 };
+
+export type BrandingAssetKind = "logo" | "icon" | "loadingBackground" | "emptyBackground";
 
 /** Branding of the caller's own organization. Never crosses tenants. */
 export const getBranding = createServerFn({ method: "GET" }).handler(
@@ -33,24 +40,22 @@ export const getBranding = createServerFn({ method: "GET" }).handler(
 
     const org = rows[0];
     if (!org) return null;
-
-    const { createDownloadUrl } = await import("@/lib/storage.server");
-    const [logoUrl, iconUrl] = await Promise.all([
-      org.brandLogoKey ? createDownloadUrl(org.brandLogoKey, 3600).catch(() => null) : Promise.resolve(null),
-      org.brandIconKey ? createDownloadUrl(org.brandIconKey, 3600).catch(() => null) : Promise.resolve(null),
-    ]);
+    const publicBranding = await publicBrandingForOrganization(org);
 
     return {
       organizationName: org.name,
+      applicationId: org.brandApplicationId,
       splashText: org.brandSplashText,
       brandColor: org.brandColor,
       website: org.brandWebsite,
       phone: org.brandPhone,
-      logoUrl,
-      iconUrl,
+      logoUrl: publicBranding.logoUrl,
+      loadingBackgroundUrl: publicBranding.loadingBackgroundUrl,
+      emptyBackgroundUrl: publicBranding.emptyBackgroundUrl,
       hasLogo: Boolean(org.brandLogoKey),
-      hasIcon: Boolean(org.brandIconKey),
-      activationStyle: normalizeActivationBranding(org.brandActivationStyle),
+      hasLoadingBackground: Boolean(org.brandLoadingBackgroundKey),
+      hasEmptyBackground: Boolean(org.brandEmptyBackgroundKey),
+      activationStyle: publicBranding.activationStyle,
     };
   },
 );
@@ -59,6 +64,11 @@ export const updateBranding = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) =>
     z
       .object({
+        applicationId: z
+          .string()
+          .trim()
+          .max(120)
+          .refine((value) => value === "" || /^[A-Za-z0-9._-]+$/.test(value), "Use o ID do pacote Android."),
         splashText: z.string().trim().max(80).nullable(),
         website: z.string().trim().max(200).nullable(),
         phone: z.string().trim().max(100).nullable(),
@@ -77,15 +87,20 @@ export const updateBranding = createServerFn({ method: "POST" })
     const { eq } = await import("drizzle-orm");
     const user = await requireUser();
 
+    const update: Partial<typeof schema.organizations.$inferInsert> = {
+      brandApplicationId: data.applicationId.trim() || null,
+      brandSplashText: data.splashText && data.splashText.length > 0 ? data.splashText : null,
+      brandWebsite: data.website && data.website.length > 0 ? data.website : null,
+      brandPhone: data.phone && data.phone.length > 0 ? data.phone : null,
+      brandColor: data.brandColor,
+    };
+    if (data.activationStyle !== undefined) {
+      update.brandActivationStyle = normalizeActivationBranding(data.activationStyle);
+    }
+
     await getDb()
       .update(schema.organizations)
-      .set({
-        brandSplashText: data.splashText && data.splashText.length > 0 ? data.splashText : null,
-        brandWebsite: data.website && data.website.length > 0 ? data.website : null,
-        brandPhone: data.phone && data.phone.length > 0 ? data.phone : null,
-        brandColor: data.brandColor,
-        brandActivationStyle: normalizeActivationBranding(data.activationStyle),
-      })
+      .set(update)
       .where(eq(schema.organizations.id, user.organizationId));
 
     const { notifyOrganization } = await import("@/lib/player/realtime.server");
@@ -94,36 +109,46 @@ export const updateBranding = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const removeBrandIcon = createServerFn({ method: "POST" }).handler(async () => {
+async function removeAssetForOrganization(kind: BrandingAssetKind, organizationId: string) {
   const { getDb, schema } = await import("@/lib/db/index.server");
-  const { requireUser } = await import("@/lib/auth/session.server");
   const { eq } = await import("drizzle-orm");
-  const user = await requireUser();
+  const update = {
+    logo: { brandLogoKey: null },
+    icon: { brandIconKey: null },
+    loadingBackground: { brandLoadingBackgroundKey: null },
+    emptyBackground: { brandEmptyBackgroundKey: null },
+  }[kind];
 
   await getDb()
     .update(schema.organizations)
-    .set({ brandIconKey: null })
-    .where(eq(schema.organizations.id, user.organizationId));
+    .set(update)
+    .where(eq(schema.organizations.id, organizationId));
 
   const { notifyOrganization } = await import("@/lib/player/realtime.server");
-  notifyOrganization(user.organizationId);
+  notifyOrganization(organizationId);
+}
 
+export const removeBrandAsset = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ kind: z.enum(["logo", "icon", "loadingBackground", "emptyBackground"]) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const { requireUser } = await import("@/lib/auth/session.server");
+    const user = await requireUser();
+    await removeAssetForOrganization(data.kind, user.organizationId);
+    return { ok: true };
+  });
+
+export const removeBrandLogo = createServerFn({ method: "POST" }).handler(async () => {
+  const { requireUser } = await import("@/lib/auth/session.server");
+  const user = await requireUser();
+  await removeAssetForOrganization("logo", user.organizationId);
   return { ok: true };
 });
 
-export const removeBrandLogo = createServerFn({ method: "POST" }).handler(async () => {
-  const { getDb, schema } = await import("@/lib/db/index.server");
+export const removeBrandIcon = createServerFn({ method: "POST" }).handler(async () => {
   const { requireUser } = await import("@/lib/auth/session.server");
-  const { eq } = await import("drizzle-orm");
   const user = await requireUser();
-
-  await getDb()
-    .update(schema.organizations)
-    .set({ brandLogoKey: null })
-    .where(eq(schema.organizations.id, user.organizationId));
-
-  const { notifyOrganization } = await import("@/lib/player/realtime.server");
-  notifyOrganization(user.organizationId);
-
+  await removeAssetForOrganization("icon", user.organizationId);
   return { ok: true };
 });
