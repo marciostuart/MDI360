@@ -49,6 +49,7 @@ export function BrandSettings() {
   const [website, setWebsite] = useState("");
   const [phone, setPhone] = useState("");
   const [brandColor, setBrandColor] = useState("#a3e635");
+  const [loadingProgressColor, setLoadingProgressColor] = useState("#a3e635");
   const [uploadingKind, setUploadingKind] = useState<AssetKind | null>(null);
 
   const branding = useQuery({ queryKey: ["branding"], queryFn: () => brandingFn({}) });
@@ -60,6 +61,7 @@ export function BrandSettings() {
     setWebsite(branding.data.website ?? "");
     setPhone(branding.data.phone ?? "");
     setBrandColor(branding.data.brandColor ?? "#a3e635");
+    setLoadingProgressColor(branding.data.activationStyle.loading.progressColor ?? "#a3e635");
   }, [branding.data]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["branding"] });
@@ -73,6 +75,14 @@ export function BrandSettings() {
           website: website.trim() || null,
           phone: phone.trim() || null,
           brandColor: brandColor || null,
+          ...(branding.data
+            ? {
+                activationStyle: {
+                  ...branding.data.activationStyle,
+                  loading: { ...branding.data.activationStyle.loading, progressColor: loadingProgressColor },
+                },
+              }
+            : {}),
         },
       }),
     onSuccess: async () => {
@@ -110,7 +120,7 @@ export function BrandSettings() {
     }
   };
 
-  const preview = (title: string, imageUrl: string | null | undefined) => (
+  const preview = (title: string, imageUrl: string | null | undefined, progressColor = brandColor) => (
     <div
       className="relative grid aspect-video place-items-center overflow-hidden rounded-lg bg-[#0b1220] px-4 text-center"
       style={{
@@ -125,7 +135,7 @@ export function BrandSettings() {
           <img src={branding.data.logoUrl} alt="" className="mx-auto max-h-12 max-w-[70%] object-contain" />
         ) : null}
         <p className="font-display text-sm font-semibold text-white">{title}</p>
-        <div className="mx-auto h-1 w-12 rounded-full" style={{ backgroundColor: brandColor }} />
+        <div className="mx-auto h-1 w-12 rounded-full" style={{ backgroundColor: progressColor }} />
       </div>
     </div>
   );
@@ -260,6 +270,26 @@ export function BrandSettings() {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="brand-loading-progress-color">Cor da barra de carregamento</Label>
+              <div className="flex items-center gap-3">
+                <input
+                  id="brand-loading-progress-color"
+                  type="color"
+                  value={loadingProgressColor}
+                  onChange={(event) => setLoadingProgressColor(event.target.value)}
+                  className="h-10 w-14 cursor-pointer rounded-md border border-input bg-background"
+                />
+                <Input
+                  value={loadingProgressColor}
+                  onChange={(event) => setLoadingProgressColor(event.target.value)}
+                  className="w-36 font-mono"
+                  maxLength={7}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">Aplicada à barra de progresso do aplicativo quando os conteúdos são baixados.</p>
+            </div>
+
             <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
               {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
               Salvar personalização
@@ -274,7 +304,7 @@ export function BrandSettings() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs font-medium text-muted-foreground">Conectando e carregando</p>
-            {preview("Atualizando sistema...", branding.data?.loadingBackgroundUrl)}
+            {preview("Atualizando sistema...", branding.data?.loadingBackgroundUrl, loadingProgressColor)}
             <p className="text-xs font-medium text-muted-foreground">Sem conteúdo</p>
             {preview("Conteúdo indisponível", branding.data?.emptyBackgroundUrl)}
             <p className="text-xs text-muted-foreground">
