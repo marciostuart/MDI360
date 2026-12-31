@@ -54,7 +54,6 @@ export function WidgetsManager() {
   } as const;
 
   function openLocalEditor(item: MediaListItem) {
-    setManagedWidget(null);
     setComposerOpen(true);
     setEditingWidget({ assetId: item.id, name: item.name, config: item.widgetConfig! });
     window.setTimeout(
