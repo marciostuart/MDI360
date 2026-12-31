@@ -81,33 +81,25 @@ export function WidgetsManager() {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">{info.label}</p>
             </div>
-            <Badge variant={item.platformManaged ? "secondary" : "outline"}>
-              {item.platformManaged ? "Disponível" : "Da empresa"}
-            </Badge>
+            <Badge variant="outline">Da empresa</Badge>
           </div>
-          {item.platformManaged ? (
-            <Button className="w-full" variant="outline" onClick={() => openManagedEditor(item)}>
+          <div className="flex gap-2">
+            <Button className="flex-1" variant="outline" onClick={() => openLocalEditor(item)}>
               <Pencil className="size-4" />
-              Configurar
+              Editar
             </Button>
-          ) : (
-            <div className="flex gap-2">
-              <Button className="flex-1" variant="outline" onClick={() => openLocalEditor(item)}>
-                <Pencil className="size-4" />
-                Editar
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive"
-                onClick={() => removeMutation.mutate(item.id)}
-                disabled={removeMutation.isPending}
-                aria-label={`Remover ${item.name}`}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-destructive"
+              onClick={() => removeMutation.mutate(item.id)}
+              disabled={removeMutation.isPending}
+              aria-label={`Remover ${item.name}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+}
         </div>
       </div>
     );
