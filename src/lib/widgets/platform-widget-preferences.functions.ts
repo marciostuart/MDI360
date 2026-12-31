@@ -12,6 +12,7 @@ import {
   widgetThemeSchema,
 } from "@/lib/widgets/catalog";
 import { LOTTERY_GAME_IDS } from "@/lib/widgets/lottery";
+import { PLATFORM_WIDGET_TYPES } from "@/lib/widgets/platform-widgets";
 import {
   mergePlatformWidgetConfig,
   platformWidgetDuration,
@@ -69,6 +70,12 @@ export const fetchPlatformWidgetAvailability = createServerFn({ method: "GET" })
       newsFeedIds: settings.news.availableNewsFeedIds,
       lotteryGameIds:
         settings.lottery.config.type === "lottery" ? settings.lottery.config.gameIds : [],
+      activeTypes: PLATFORM_WIDGET_TYPES.filter((type) => settings[type].active),
+      defaultConfigs: {
+        currency: settings.currency.config,
+        news: settings.news.config,
+        lottery: settings.lottery.config,
+      },
     };
   },
 );
