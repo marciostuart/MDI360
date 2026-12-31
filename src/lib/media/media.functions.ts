@@ -59,7 +59,7 @@ export type MediaListItem = {
   /** Optional airing window (ISO strings) — file only plays inside it. */
   airStartAt: string | null;
   airEndAt: string | null;
-  /** Centrally configured by the platform and read-only inside Studio. */
+  /** Legacy compatibility flag; stored widgets are tenant-owned. */
   platformManaged: boolean;
 };
 
@@ -73,41 +73,30 @@ export const listMediaAssets = createServerFn({ method: "GET" }).handler(
     const { requireUser } = await import("@/lib/auth/session.server");
     const { and, desc, eq, inArray, sql } = await import("drizzle-orm");
     const user = await requireUser();
-    const { PLATFORM_WIDGET_TAG, isPlatformWidgetType, synchronizePlatformWidgetsForOrganization } =
-      await import("@/lib/widgets/platform-widgets.server");
-    const platformWidgets = await synchronizePlatformWidgetsForOrganization(user.organizationId);
-
-    const [regularRows, managedRows] = await Promise.all([
+    const [widgetRows, otherRows] = await Promise.all([
       getDb()
         .select()
         .from(schema.mediaAssets)
         .where(
           and(
             eq(schema.mediaAssets.organizationId, user.organizationId),
-            // Central widgets are appended separately so they cannot disappear
-            // behind the 200-item library limit.
-            sql`${schema.mediaAssets.widgetType} is null or ${schema.mediaAssets.widgetType} not in ('currency', 'news', 'lottery')`,
+            eq(schema.mediaAssets.kind, "widget"),
+          ),
+        )
+        .orderBy(desc(schema.mediaAssets.createdAt)),
+      getDb()
+        .select()
+        .from(schema.mediaAssets)
+        .where(
+          and(
+            eq(schema.mediaAssets.organizationId, user.organizationId),
+            sql`${schema.mediaAssets.kind} <> 'widget'`,
           ),
         )
         .orderBy(desc(schema.mediaAssets.createdAt))
         .limit(200),
-      getDb()
-        .select()
-        .from(schema.mediaAssets)
-        .where(
-          and(
-            eq(schema.mediaAssets.organizationId, user.organizationId),
-            inArray(schema.mediaAssets.widgetType, ["currency", "news", "lottery"]),
-          ),
-        )
-        .orderBy(desc(schema.mediaAssets.createdAt)),
     ]);
-    const canonicalManagedRows = ["currency", "news", "lottery"].flatMap((type) => {
-      if (!isPlatformWidgetType(type) || !platformWidgets[type].active) return [];
-      const row = managedRows.find((item) => item.widgetType === type);
-      return row ? [row] : [];
-    });
-    const rows = [...canonicalManagedRows, ...regularRows];
+    const rows = [...widgetRows, ...otherRows];
 
     const storageReady = isStorageConfigured();
 
@@ -147,8 +136,9 @@ export const listMediaAssets = createServerFn({ method: "GET" }).handler(
           tags: row.tags ?? [],
           airStartAt: row.airStartAt ? row.airStartAt.toISOString() : null,
           airEndAt: row.airEndAt ? row.airEndAt.toISOString() : null,
-          platformManaged:
-            isPlatformWidgetType(row.widgetType) || (row.tags ?? []).includes(PLATFORM_WIDGET_TAG),
+          // Compatibility field: platform defaults are templates, while every
+          // stored widget asset belongs to and is managed by one organization.
+          platformManaged: false,
         } satisfies MediaListItem;
       }),
     );
@@ -476,7 +466,6 @@ export const deleteMediaAsset = createServerFn({ method: "POST" })
     const rows = await db
       .select({
         storageKey: schema.mediaAssets.storageKey,
-        widgetType: schema.mediaAssets.widgetType,
         widgetConfig: schema.mediaAssets.widgetConfig,
       })
       .from(schema.mediaAssets)
@@ -490,11 +479,6 @@ export const deleteMediaAsset = createServerFn({ method: "POST" })
 
     const row = rows[0];
     if (!row) return { ok: true };
-    const { isPlatformWidgetType } = await import("@/lib/widgets/platform-widgets.server");
-    if (isPlatformWidgetType(row.widgetType)) {
-      throw new Error("Este widget é administrado pela Torre de Controle.");
-    }
-
     await db
       .delete(schema.mediaAssets)
       .where(

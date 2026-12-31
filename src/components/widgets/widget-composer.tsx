@@ -40,6 +40,7 @@ import {
   type WidgetType,
 } from "@/lib/widgets/catalog";
 import { saveWidgetAsset } from "@/lib/widgets/widgets.functions";
+import { fetchPlatformWidgetAvailability } from "@/lib/widgets/platform-widget-preferences.functions";
 import { LOTTERY_GAMES, lotteryDurationMs, type LotteryGameId } from "@/lib/widgets/lottery";
 
 const BACKGROUND_LABELS: { id: BackgroundMode; label: string; hint: string }[] = [
@@ -116,6 +117,12 @@ export function WidgetComposer({
 } = {}) {
   const queryClient = useQueryClient();
   const saveFn = useServerFn(saveWidgetAsset);
+  const templateFn = useServerFn(fetchPlatformWidgetAvailability);
+  const { data: widgetTemplates } = useQuery({
+    queryKey: ["studio-platform-widget-availability"],
+    queryFn: () => templateFn({}),
+    staleTime: 60_000,
+  });
   const { data: publicSources } = useQuery({
     queryKey: ["widget-public-sources"],
     queryFn: async () => {
@@ -135,9 +142,13 @@ export function WidgetComposer({
   const [cep, setCep] = useState("");
   const [cepLoading, setCepLoading] = useState(false);
   const [lotteryTemplateGameId, setLotteryTemplateGameId] = useState<LotteryGameId>("megasena");
-  const availableTypes = WIDGET_CATALOG.filter(
-    (entry) => !allowedTypes || allowedTypes.includes(entry.type),
-  );
+  const availableTypes = WIDGET_CATALOG.filter((entry) => {
+    if (allowedTypes && !allowedTypes.includes(entry.type)) return false;
+    if (entry.type === "currency" || entry.type === "news" || entry.type === "lottery") {
+      return widgetTemplates?.activeTypes?.includes(entry.type) ?? true;
+    }
+    return true;
+  });
 
   /** Consulta o CEP e guarda a cidade mais próxima encontrada no provedor. */
   async function lookupCep() {
@@ -221,11 +232,16 @@ export function WidgetComposer({
 
   function pickType(next: WidgetType) {
     const definition = getWidgetDefinition(next);
+    const template =
+      next === "currency" || next === "news" || next === "lottery"
+        ? widgetTemplates?.defaultConfigs?.[next]
+        : undefined;
+    const nextConfig = (template ?? definition.defaultConfig) as WidgetConfig;
     setType(next);
-    setConfig(definition.defaultConfig);
+    setConfig(nextConfig);
     setName(definition.label);
-    if (definition.defaultConfig.type === "lottery" && definition.defaultConfig.gameIds[0]) {
-      setLotteryTemplateGameId(definition.defaultConfig.gameIds[0]);
+    if (nextConfig.type === "lottery" && nextConfig.gameIds[0]) {
+      setLotteryTemplateGameId(nextConfig.gameIds[0]);
     }
   }
 

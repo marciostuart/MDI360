@@ -7,6 +7,7 @@ import {
   Newspaper,
   Pencil,
   Plus,
+  Save,
   Trophy,
   Trash2,
   WalletCards,
@@ -17,19 +18,27 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WidgetComposer, type WidgetDraft } from "@/components/widgets/widget-composer";
-import { PlatformWidgetPreferences } from "@/components/widgets/platform-widget-preferences";
 import { WidgetView } from "@/components/widgets/widget-view";
 import { deleteMediaAsset, listMediaAssets, type MediaListItem } from "@/lib/media/media.functions";
+import {
+  fetchPlatformWidgetAvailability,
+  saveLotteryWidgetTemplateFromAsset,
+} from "@/lib/widgets/platform-widget-preferences.functions";
 
 /** Página exclusiva para criar, personalizar e remover widgets de informação. */
 export function WidgetsManager() {
   const queryClient = useQueryClient();
   const listFn = useServerFn(listMediaAssets);
   const deleteFn = useServerFn(deleteMediaAsset);
+  const templateFn = useServerFn(fetchPlatformWidgetAvailability);
+  const saveDefaultFn = useServerFn(saveLotteryWidgetTemplateFromAsset);
+  const widgetTemplates = useQuery({
+    queryKey: ["studio-platform-widget-availability"],
+    queryFn: () => templateFn({}),
+    staleTime: 60_000,
+  });
   const composerRef = useRef<HTMLDivElement>(null);
-  const preferencesRef = useRef<HTMLDivElement>(null);
   const [editingWidget, setEditingWidget] = useState<WidgetDraft | null>(null);
-  const [managedWidget, setManagedWidget] = useState<MediaListItem | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
 
   const library = useQuery({ queryKey: ["media-assets"], queryFn: () => listFn({}) });
@@ -43,11 +52,19 @@ export function WidgetsManager() {
     onError: () => toast.error("Não foi possível remover este widget."),
   });
 
+  const promoteLotteryDefault = useMutation({
+    mutationFn: (assetId: string) => saveDefaultFn({ data: { assetId } }),
+    onSuccess: async () => {
+      toast.success("Visual da loteria definido como padrão para novos widgets.");
+      await queryClient.invalidateQueries({ queryKey: ["studio-platform-widget-availability"] });
+    },
+    onError: () => toast.error("Não foi possível salvar o padrão global."),
+  });
+
   const widgets = (library.data?.items ?? []).filter(
     (item) => item.kind === "widget" && Boolean(item.widgetConfig),
   );
-  const localWidgets = widgets.filter((item) => !item.platformManaged);
-  const managedWidgets = widgets.filter((item) => item.platformManaged);
+  const localWidgets = widgets;
 
   const widgetInfo = {
     clock: { icon: Gauge, label: "Relógio e data" },
@@ -58,20 +75,10 @@ export function WidgetsManager() {
   } as const;
 
   function openLocalEditor(item: MediaListItem) {
-    setManagedWidget(null);
     setComposerOpen(true);
     setEditingWidget({ assetId: item.id, name: item.name, config: item.widgetConfig! });
     window.setTimeout(
       () => composerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      0,
-    );
-  }
-
-  function openManagedEditor(item: MediaListItem) {
-    setEditingWidget(null);
-    setManagedWidget(item);
-    window.setTimeout(
-      () => preferencesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
       0,
     );
   }
@@ -94,33 +101,35 @@ export function WidgetsManager() {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">{info.label}</p>
             </div>
-            <Badge variant={item.platformManaged ? "secondary" : "outline"}>
-              {item.platformManaged ? "Disponível" : "Da empresa"}
-            </Badge>
+            <Badge variant="outline">Da empresa</Badge>
           </div>
-          {item.platformManaged ? (
-            <Button className="w-full" variant="outline" onClick={() => openManagedEditor(item)}>
+          <div className="flex gap-2">
+            <Button className="flex-1" variant="outline" onClick={() => openLocalEditor(item)}>
               <Pencil className="size-4" />
-              Configurar
+              Editar
             </Button>
-          ) : (
-            <div className="flex gap-2">
-              <Button className="flex-1" variant="outline" onClick={() => openLocalEditor(item)}>
-                <Pencil className="size-4" />
-                Editar
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive"
-                onClick={() => removeMutation.mutate(item.id)}
-                disabled={removeMutation.isPending}
-                aria-label={`Remover ${item.name}`}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-destructive"
+              onClick={() => removeMutation.mutate(item.id)}
+              disabled={removeMutation.isPending}
+              aria-label={`Remover ${item.name}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+          {item.widgetType === "lottery" && widgetTemplates.data?.canManageDefaults ? (
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => promoteLotteryDefault.mutate(item.id)}
+              disabled={promoteLotteryDefault.isPending}
+            >
+              <Save className="size-4" />
+              Usar este visual como padrão do sistema
+            </Button>
+          ) : null}
         </div>
       </div>
     );
@@ -132,42 +141,15 @@ export function WidgetsManager() {
         <Badge variant="outline">Personalização da empresa</Badge>
         <h1 className="text-3xl font-semibold">Widgets</h1>
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-          Configure primeiro os recursos disponíveis, depois seus widgets próprios e, quando
-          precisar, crie um novo widget.
+          Os widgets e suas configurações pertencem a esta empresa. Crie, edite ou remova os seus.
         </p>
       </div>
 
       <section className="space-y-3">
         <div>
-          <h2 className="text-xl font-semibold">Recursos disponíveis</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Notícias, loterias e cotações são liberadas pela plataforma e personalizadas por você.
-          </p>
-        </div>
-        {managedWidget ? (
-          <div ref={preferencesRef}>
-            <PlatformWidgetPreferences
-              item={managedWidget}
-              onClose={() => setManagedWidget(null)}
-            />
-          </div>
-        ) : null}
-        {managedWidgets.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {managedWidgets.map(renderCard)}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-            Nenhum recurso foi liberado para esta empresa no momento.
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <div>
           <h2 className="text-xl font-semibold">Widgets da empresa</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Relógio e clima criados pela sua equipe, com liberdade de configuração.
+            Todos os widgets pertencem a esta empresa. Você pode personalizar, criar e excluir os seus.
           </p>
         </div>
         {library.isPending ? (
@@ -206,7 +188,7 @@ export function WidgetsManager() {
         ) : (
           <WidgetComposer
             editing={editingWidget}
-            allowedTypes={["clock", "weather"]}
+            allowedTypes={["clock", "weather", "currency", "news", "lottery"]}
             onCancelEditing={() => {
               setEditingWidget(null);
               setComposerOpen(false);

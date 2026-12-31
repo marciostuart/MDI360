@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, schema } from "@/lib/db/index.server";
@@ -11,7 +11,6 @@ import {
 import { lotteryDurationMs } from "@/lib/widgets/lottery";
 import {
   PLATFORM_WIDGET_SETTINGS_KEY,
-  PLATFORM_WIDGET_TAG,
   PLATFORM_WIDGET_TYPES,
 } from "@/lib/widgets/platform-widgets";
 
@@ -133,96 +132,10 @@ export async function readPlatformWidgetSettings(): Promise<PlatformWidgetSettin
 }
 
 /**
- * Materializes the active global widgets inside an organization so the current
- * playlist/media foreign keys remain tenant-scoped. Existing widgets of these
- * types are adopted instead of deleted, preserving every playlist reference.
+ * Global widget settings are templates and availability rules only. Widget
+ * instances are created and owned by each organization; never materialize or
+ * synchronize a shared template into tenant libraries.
  */
-export async function synchronizePlatformWidgetsForOrganization(organizationId: string) {
-  const db = getDb();
-  const settings = await readPlatformWidgetSettings();
-  const existing = await db
-    .select({
-      id: schema.mediaAssets.id,
-      name: schema.mediaAssets.name,
-      widgetType: schema.mediaAssets.widgetType,
-      widgetConfig: schema.mediaAssets.widgetConfig,
-      durationMs: schema.mediaAssets.durationMs,
-      tags: schema.mediaAssets.tags,
-    })
-    .from(schema.mediaAssets)
-    .where(
-      and(
-        eq(schema.mediaAssets.organizationId, organizationId),
-        eq(schema.mediaAssets.kind, "widget"),
-        inArray(schema.mediaAssets.widgetType, [...PLATFORM_WIDGET_TYPES]),
-      ),
-    );
-
-  for (const type of PLATFORM_WIDGET_TYPES) {
-    const desired = settings[type];
-    const rows = existing.filter((row) => row.widgetType === type);
-    if (desired.active && rows.length === 0) {
-      await db.insert(schema.mediaAssets).values({
-        organizationId,
-        name: desired.name,
-        kind: "widget",
-        status: "ready",
-        widgetType: type,
-        widgetConfig: desired.config,
-        durationMs: platformWidgetDuration(desired.config),
-        tags: [PLATFORM_WIDGET_TAG],
-      });
-      continue;
-    }
-
-    for (const row of rows) {
-      const mergedConfig = mergePlatformWidgetConfig(type, desired, row.widgetConfig);
-      const durationMs = platformWidgetDuration(mergedConfig);
-      const tags = Array.from(new Set([...(row.tags ?? []), PLATFORM_WIDGET_TAG]));
-      const changed =
-        row.name !== desired.name ||
-        JSON.stringify(row.widgetConfig) !== JSON.stringify(mergedConfig) ||
-        row.durationMs !== durationMs ||
-        !(row.tags ?? []).includes(PLATFORM_WIDGET_TAG);
-      if (!changed) continue;
-      await db.transaction(async (tx) => {
-        await tx
-          .update(schema.mediaAssets)
-          .set({
-            name: desired.name,
-            widgetConfig: mergedConfig,
-            durationMs,
-            tags,
-          })
-          .where(eq(schema.mediaAssets.id, row.id));
-        if (durationMs) {
-          const affected = await tx
-            .update(schema.playlistItems)
-            .set({ durationMs })
-            .where(eq(schema.playlistItems.mediaAssetId, row.id))
-            .returning({ playlistId: schema.playlistItems.playlistId });
-          const playlistIds = [...new Set(affected.map((item) => item.playlistId))];
-          if (playlistIds.length) {
-            await tx
-              .update(schema.playlists)
-              .set({ revision: sql`${schema.playlists.revision} + 1`, updatedAt: new Date() })
-              .where(inArray(schema.playlists.id, playlistIds));
-          }
-        } else {
-          const affected = await tx
-            .selectDistinct({ playlistId: schema.playlistItems.playlistId })
-            .from(schema.playlistItems)
-            .where(eq(schema.playlistItems.mediaAssetId, row.id));
-          const playlistIds = affected.map((item) => item.playlistId);
-          if (playlistIds.length) {
-            await tx
-              .update(schema.playlists)
-              .set({ revision: sql`${schema.playlists.revision} + 1`, updatedAt: new Date() })
-              .where(inArray(schema.playlists.id, playlistIds));
-          }
-        }
-      });
-    }
-  }
-  return settings;
+export async function synchronizePlatformWidgetsForOrganization(_organizationId: string) {
+  return readPlatformWidgetSettings();
 }
