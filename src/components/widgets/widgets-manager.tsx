@@ -7,7 +7,6 @@ import {
   Newspaper,
   Pencil,
   Plus,
-  Save,
   Trophy,
   Trash2,
   WalletCards,
@@ -20,23 +19,12 @@ import { Button } from "@/components/ui/button";
 import { WidgetComposer, type WidgetDraft } from "@/components/widgets/widget-composer";
 import { WidgetView } from "@/components/widgets/widget-view";
 import { deleteMediaAsset, listMediaAssets, type MediaListItem } from "@/lib/media/media.functions";
-import {
-  fetchPlatformWidgetAvailability,
-  saveLotteryWidgetTemplateFromAsset,
-} from "@/lib/widgets/platform-widget-preferences.functions";
 
 /** Página exclusiva para criar, personalizar e remover widgets de informação. */
 export function WidgetsManager() {
   const queryClient = useQueryClient();
   const listFn = useServerFn(listMediaAssets);
   const deleteFn = useServerFn(deleteMediaAsset);
-  const templateFn = useServerFn(fetchPlatformWidgetAvailability);
-  const saveDefaultFn = useServerFn(saveLotteryWidgetTemplateFromAsset);
-  const widgetTemplates = useQuery({
-    queryKey: ["studio-platform-widget-availability"],
-    queryFn: () => templateFn({}),
-    staleTime: 60_000,
-  });
   const composerRef = useRef<HTMLDivElement>(null);
   const [editingWidget, setEditingWidget] = useState<WidgetDraft | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -50,15 +38,6 @@ export function WidgetsManager() {
       await queryClient.invalidateQueries({ queryKey: ["media-assets"] });
     },
     onError: () => toast.error("Não foi possível remover este widget."),
-  });
-
-  const promoteLotteryDefault = useMutation({
-    mutationFn: (assetId: string) => saveDefaultFn({ data: { assetId } }),
-    onSuccess: async () => {
-      toast.success("Visual da loteria definido como padrão para novos widgets.");
-      await queryClient.invalidateQueries({ queryKey: ["studio-platform-widget-availability"] });
-    },
-    onError: () => toast.error("Não foi possível salvar o padrão global."),
   });
 
   const widgets = (library.data?.items ?? []).filter(
@@ -119,17 +98,6 @@ export function WidgetsManager() {
               <Trash2 className="size-4" />
             </Button>
           </div>
-          {item.widgetType === "lottery" && widgetTemplates.data?.canManageDefaults ? (
-            <Button
-              className="w-full"
-              variant="outline"
-              onClick={() => promoteLotteryDefault.mutate(item.id)}
-              disabled={promoteLotteryDefault.isPending}
-            >
-              <Save className="size-4" />
-              Usar este visual como padrão do sistema
-            </Button>
-          ) : null}
         </div>
       </div>
     );
