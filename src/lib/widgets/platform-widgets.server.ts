@@ -11,7 +11,6 @@ import {
 import { lotteryDurationMs } from "@/lib/widgets/lottery";
 import {
   PLATFORM_WIDGET_SETTINGS_KEY,
-  PLATFORM_WIDGET_TAG,
   PLATFORM_WIDGET_TYPES,
 } from "@/lib/widgets/platform-widgets";
 
@@ -132,11 +131,6 @@ export async function readPlatformWidgetSettings(): Promise<PlatformWidgetSettin
   return parsed.success ? parsed.data : defaultPlatformWidgetSettings();
 }
 
-/**
- * Materializes the active global widgets inside an organization so the current
- * playlist/media foreign keys remain tenant-scoped. Existing widgets of these
- * types are adopted instead of deleted, preserving every playlist reference.
- */
 /**
  * Global widget settings are templates and availability rules only. Widget
  * instances are created and owned by each organization; never materialize or
