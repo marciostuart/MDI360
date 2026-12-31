@@ -20,6 +20,39 @@ const operatingWindow = z.object({
   endMinute: z.number().int().min(1).max(1440),
 });
 
+const ambientAudioConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    mode: z.enum(["stream", "playlist"]),
+    url: z.string().trim().max(2048),
+    items: z
+      .array(z.object({ url: z.string().trim().max(2048), name: z.string().trim().max(120).optional(), mimeType: z.string().trim().max(120).optional() }))
+      .max(100),
+    volume: z.number().min(0).max(1),
+  })
+  .superRefine((config, ctx) => {
+    if (!config.enabled) return;
+    const urls = config.mode === "stream" ? [config.url] : config.items.map((item) => item.url);
+    if (config.mode === "playlist" && urls.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: "Adicione ao menos um endereço à playlist de áudio." });
+    }
+    urls.forEach((value, index) => {
+      let valid = false;
+      try {
+        valid = new URL(value).protocol === "https:";
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        ctx.addIssue({
+          code: "custom",
+          path: config.mode === "stream" ? ["url"] : ["items", index, "url"],
+          message: "Use um endereço HTTPS válido para o áudio.",
+        });
+      }
+    });
+  });
+
 async function context(deviceId: string) {
   const { getDb, schema } = await import("@/lib/db/index.server");
   const { requireUser } = await import("@/lib/auth/session.server");
@@ -116,6 +149,7 @@ export const getDeviceHub = createServerFn({ method: "GET" })
         status: device.status,
         defaultPlaylistId: device.defaultPlaylistId,
         audioEnabled: device.audioEnabled,
+        ambientAudioConfig: device.ambientAudioConfig,
         transitionEffect: device.transitionEffect,
         canvasPreset: device.canvasPreset,
         enabledModes: Array.isArray(device.enabledModes)
@@ -161,6 +195,7 @@ export const updateDeviceHub = createServerFn({ method: "POST" })
         name: z.string().trim().min(1).max(120),
         defaultPlaylistId: z.string().uuid().nullable(),
         audioEnabled: z.boolean(),
+        ambientAudioConfig: ambientAudioConfigSchema,
         transitionEffect: z.enum(["none", "fade"]),
         // Optional for compatibility with a Studio tab that may still be open
         // with an older bundle. When omitted, Drizzle leaves the current modes
