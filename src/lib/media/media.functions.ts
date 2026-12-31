@@ -73,12 +73,30 @@ export const listMediaAssets = createServerFn({ method: "GET" }).handler(
     const { requireUser } = await import("@/lib/auth/session.server");
     const { and, desc, eq, inArray, sql } = await import("drizzle-orm");
     const user = await requireUser();
-    const rows = await getDb()
-      .select()
-      .from(schema.mediaAssets)
-      .where(eq(schema.mediaAssets.organizationId, user.organizationId))
-      .orderBy(desc(schema.mediaAssets.createdAt))
-      .limit(200);
+    const [widgetRows, otherRows] = await Promise.all([
+      getDb()
+        .select()
+        .from(schema.mediaAssets)
+        .where(
+          and(
+            eq(schema.mediaAssets.organizationId, user.organizationId),
+            eq(schema.mediaAssets.kind, "widget"),
+          ),
+        )
+        .orderBy(desc(schema.mediaAssets.createdAt)),
+      getDb()
+        .select()
+        .from(schema.mediaAssets)
+        .where(
+          and(
+            eq(schema.mediaAssets.organizationId, user.organizationId),
+            sql`${schema.mediaAssets.kind} <> 'widget'`,
+          ),
+        )
+        .orderBy(desc(schema.mediaAssets.createdAt))
+        .limit(200),
+    ]);
+    const rows = [...widgetRows, ...otherRows];
 
     const storageReady = isStorageConfigured();
 
