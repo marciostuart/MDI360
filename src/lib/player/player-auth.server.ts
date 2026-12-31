@@ -19,6 +19,13 @@ export type PlayerDevice = {
   canvasPreset: string;
   status: "pending" | "active" | "blocked";
   audioEnabled: boolean;
+  ambientAudioConfig: {
+    enabled: boolean;
+    mode: "stream" | "playlist";
+    url: string;
+    items: Array<{ url: string; name?: string; mimeType?: string }>;
+    volume: number;
+  };
   transitionEffect: string;
   enabledModes: string[];
   /** Custom render resolution (null = use the panel's own size). */
@@ -43,6 +50,7 @@ export async function resolveDeviceByToken(request: Request): Promise<
       status: schema.devices.status,
       pairingCode: schema.devices.pairingCode,
       audioEnabled: schema.devices.audioEnabled,
+      ambientAudioConfig: schema.devices.ambientAudioConfig,
       transitionEffect: schema.devices.transitionEffect,
       enabledModes: schema.devices.enabledModes,
       screenWidth: schema.devices.screenWidth,
@@ -80,6 +88,7 @@ export async function authenticateDevice(request: Request): Promise<PlayerDevice
       canvasPreset: schema.devices.canvasPreset,
       status: schema.devices.status,
       audioEnabled: schema.devices.audioEnabled,
+      ambientAudioConfig: schema.devices.ambientAudioConfig,
       transitionEffect: schema.devices.transitionEffect,
       enabledModes: schema.devices.enabledModes,
       screenWidth: schema.devices.screenWidth,
