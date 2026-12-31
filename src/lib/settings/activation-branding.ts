@@ -60,7 +60,7 @@ export const DEFAULT_ACTIVATION_BRANDING: ActivationBrandStyle = {
     backgroundMode: "color", backgroundColor: "#0b1220", backgroundImageUrl: null,
     overlayMode: "none", overlayColor: "#000000", overlayColorEnd: "#000000", overlayOpacity: 0, overlayOpacityEnd: 0, overlayAngle: 180,
     logo: { x: 50, y: 29, width: 22, visible: true }, title: { x: 50, y: 46, size: 3.2, align: "center", visible: true }, message: { x: 50, y: 65, size: 1.4, align: "center", visible: true }, spinner: { x: 50, y: 80, size: 2.2, visible: false },
-    titleColor: "#ffffff", messageColor: "#ffffff", spinnerColor: "#a3e635",
+    titleColor: "#ffffff", messageColor: "#ffffff", spinnerColor: "#a3e635", progressColor: "#a3e635",
   },
 };
 
