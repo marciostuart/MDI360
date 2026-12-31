@@ -33,6 +33,7 @@ export type PlayerStateStyle = {
   titleColor: string;
   messageColor: string;
   spinnerColor: string;
+  progressColor: string;
 };
 
 export const DEFAULT_ACTIVATION_BRANDING: ActivationBrandStyle = {
@@ -53,7 +54,7 @@ export const DEFAULT_ACTIVATION_BRANDING: ActivationBrandStyle = {
     backgroundMode: "color", backgroundColor: "#0b1220", backgroundImageUrl: null,
     overlayMode: "none", overlayColor: "#000000", overlayColorEnd: "#000000", overlayOpacity: 0, overlayOpacityEnd: 0, overlayAngle: 180,
     logo: { x: 50, y: 31, width: 24, visible: true }, title: { x: 50, y: 48, size: 3.2, align: "center", visible: true }, message: { x: 50, y: 72, size: 1.4, align: "center", visible: true }, spinner: { x: 50, y: 61, size: 2.2, visible: true },
-    titleColor: "#ffffff", messageColor: "#ffffff", spinnerColor: "#a3e635",
+    titleColor: "#ffffff", messageColor: "#ffffff", spinnerColor: "#a3e635", progressColor: "#a3e635",
   },
   empty: {
     backgroundMode: "color", backgroundColor: "#0b1220", backgroundImageUrl: null,
@@ -104,7 +105,7 @@ export function normalizeActivationBranding(value: unknown): ActivationBrandStyl
       backgroundMode: source.backgroundMode === "image" ? "image" : "color", backgroundColor: color(source.backgroundColor, fallback.backgroundColor), backgroundImageUrl: typeof source.backgroundImageUrl === "string" && /^https:\/\//i.test(source.backgroundImageUrl) ? source.backgroundImageUrl : null,
       overlayMode, overlayColor: color(source.overlayColor, fallback.overlayColor), overlayColorEnd: color(source.overlayColorEnd, fallback.overlayColorEnd), overlayOpacity: number(source.overlayOpacity, fallback.overlayOpacity, 0, 100), overlayOpacityEnd: number(source.overlayOpacityEnd, fallback.overlayOpacityEnd, 0, 100), overlayAngle: number(source.overlayAngle, fallback.overlayAngle, 0, 360),
       logo: stateInput.logo, title: { ...stateInput.title, visible: source.title && typeof source.title === "object" && (source.title as { visible?: boolean }).visible === false ? false : true }, message: { ...stateInput.message, visible: source.message && typeof source.message === "object" && (source.message as { visible?: boolean }).visible === false ? false : true }, spinner: { x: number((source.spinner as { x?: number } | undefined)?.x, fallback.spinner.x, 0, 100), y: number((source.spinner as { y?: number } | undefined)?.y, fallback.spinner.y, 0, 100), size: number((source.spinner as { size?: number } | undefined)?.size, fallback.spinner.size, .5, 20), visible: (source.spinner as { visible?: boolean } | undefined)?.visible !== false },
-      titleColor: color(source.titleColor, fallback.titleColor), messageColor: color(source.messageColor, fallback.messageColor), spinnerColor: color(source.spinnerColor, fallback.spinnerColor),
+      titleColor: color(source.titleColor, fallback.titleColor), messageColor: color(source.messageColor, fallback.messageColor), spinnerColor: color(source.spinnerColor, fallback.spinnerColor), progressColor: color(source.progressColor, fallback.progressColor),
     };
   };
   return {
