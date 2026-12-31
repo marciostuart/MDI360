@@ -25,6 +25,19 @@ export const saveWidgetAsset = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = getDb();
     if (data.assetId) {
+      const [ownedAsset] = await db
+        .select({ id: schema.mediaAssets.id })
+        .from(schema.mediaAssets)
+        .where(
+          and(
+            eq(schema.mediaAssets.id, data.assetId),
+            eq(schema.mediaAssets.organizationId, user.organizationId),
+            eq(schema.mediaAssets.kind, "widget"),
+          ),
+        )
+        .limit(1);
+      if (!ownedAsset) throw new Error("Widget não encontrado nesta empresa.");
+
       const durationMs =
         data.config.type === "lottery" ? lotteryDurationMs(data.config) : undefined;
       await db.transaction(async (tx) => {
@@ -38,34 +51,49 @@ export const saveWidgetAsset = createServerFn({ method: "POST" })
           })
           .where(
             and(
-              eq(schema.mediaAssets.id, data.assetId!),
+              eq(schema.mediaAssets.id, ownedAsset.id),
               eq(schema.mediaAssets.organizationId, user.organizationId),
               eq(schema.mediaAssets.kind, "widget"),
             ),
           );
-        if (durationMs) {
-          const affected = await tx
+
+        const ownedPlaylists = await tx
+          .selectDistinct({ playlistId: schema.playlistItems.playlistId })
+          .from(schema.playlistItems)
+          .innerJoin(schema.playlists, eq(schema.playlists.id, schema.playlistItems.playlistId))
+          .where(
+            and(
+              eq(schema.playlistItems.mediaAssetId, ownedAsset.id),
+              eq(schema.playlists.organizationId, user.organizationId),
+            ),
+          );
+        const playlistIds = ownedPlaylists.map((row) => row.playlistId);
+        if (durationMs && playlistIds.length) {
+          await tx
             .update(schema.playlistItems)
             .set({ durationMs })
-            .where(eq(schema.playlistItems.mediaAssetId, data.assetId!))
-            .returning({ playlistId: schema.playlistItems.playlistId });
-          const playlistIds = [...new Set(affected.map((row) => row.playlistId))];
-          if (playlistIds.length) {
-            await tx
-              .update(schema.playlists)
-              .set({ revision: sql`${schema.playlists.revision} + 1`, updatedAt: new Date() })
-              .where(
-                and(
-                  inArray(schema.playlists.id, playlistIds),
-                  eq(schema.playlists.organizationId, user.organizationId),
-                ),
-              );
-          }
+            .where(
+              and(
+                eq(schema.playlistItems.mediaAssetId, ownedAsset.id),
+                inArray(schema.playlistItems.playlistId, playlistIds),
+              ),
+            );
+        }
+        if (playlistIds.length) {
+          await tx
+            .update(schema.playlists)
+            .set({ revision: sql`${schema.playlists.revision} + 1`, updatedAt: new Date() })
+            .where(
+              and(
+                inArray(schema.playlists.id, playlistIds),
+                eq(schema.playlists.organizationId, user.organizationId),
+              ),
+            );
         }
       });
       const { notifyOrganization } = await import("@/lib/player/realtime.server");
       notifyOrganization(user.organizationId);
-      return { id: data.assetId };
+      return { id: ownedAsset.id };
     }
 
     const inserted = await db
