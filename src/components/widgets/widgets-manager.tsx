@@ -17,7 +17,6 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WidgetComposer, type WidgetDraft } from "@/components/widgets/widget-composer";
-import { PlatformWidgetPreferences } from "@/components/widgets/platform-widget-preferences";
 import { WidgetView } from "@/components/widgets/widget-view";
 import { deleteMediaAsset, listMediaAssets, type MediaListItem } from "@/lib/media/media.functions";
 
@@ -27,9 +26,7 @@ export function WidgetsManager() {
   const listFn = useServerFn(listMediaAssets);
   const deleteFn = useServerFn(deleteMediaAsset);
   const composerRef = useRef<HTMLDivElement>(null);
-  const preferencesRef = useRef<HTMLDivElement>(null);
   const [editingWidget, setEditingWidget] = useState<WidgetDraft | null>(null);
-  const [managedWidget, setManagedWidget] = useState<MediaListItem | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
 
   const library = useQuery({ queryKey: ["media-assets"], queryFn: () => listFn({}) });
@@ -46,8 +43,7 @@ export function WidgetsManager() {
   const widgets = (library.data?.items ?? []).filter(
     (item) => item.kind === "widget" && Boolean(item.widgetConfig),
   );
-  const localWidgets = widgets.filter((item) => !item.platformManaged);
-  const managedWidgets = widgets.filter((item) => item.platformManaged);
+  const localWidgets = widgets;
 
   const widgetInfo = {
     clock: { icon: Gauge, label: "Relógio e data" },
@@ -63,15 +59,6 @@ export function WidgetsManager() {
     setEditingWidget({ assetId: item.id, name: item.name, config: item.widgetConfig! });
     window.setTimeout(
       () => composerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      0,
-    );
-  }
-
-  function openManagedEditor(item: MediaListItem) {
-    setEditingWidget(null);
-    setManagedWidget(item);
-    window.setTimeout(
-      () => preferencesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
       0,
     );
   }
@@ -139,35 +126,9 @@ export function WidgetsManager() {
 
       <section className="space-y-3">
         <div>
-          <h2 className="text-xl font-semibold">Recursos disponíveis</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Notícias, loterias e cotações são liberadas pela plataforma e personalizadas por você.
-          </p>
-        </div>
-        {managedWidget ? (
-          <div ref={preferencesRef}>
-            <PlatformWidgetPreferences
-              item={managedWidget}
-              onClose={() => setManagedWidget(null)}
-            />
-          </div>
-        ) : null}
-        {managedWidgets.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {managedWidgets.map(renderCard)}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-            Nenhum recurso foi liberado para esta empresa no momento.
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <div>
           <h2 className="text-xl font-semibold">Widgets da empresa</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Relógio e clima criados pela sua equipe, com liberdade de configuração.
+            Todos os widgets pertencem a esta empresa. Você pode personalizar, criar e excluir os seus.
           </p>
         </div>
         {library.isPending ? (
@@ -206,7 +167,7 @@ export function WidgetsManager() {
         ) : (
           <WidgetComposer
             editing={editingWidget}
-            allowedTypes={["clock", "weather"]}
+            allowedTypes={["clock", "weather", "currency", "news", "lottery"]}
             onCancelEditing={() => {
               setEditingWidget(null);
               setComposerOpen(false);
