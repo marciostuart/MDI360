@@ -407,6 +407,13 @@
       "when": 1798674612624,
       "tag": "0057_remote_branding_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798733057000,
+      "tag": "0058_device_ambient_audio",
+      "breakpoints": true
     }
   ]
 }
